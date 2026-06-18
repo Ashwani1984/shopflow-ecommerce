@@ -1,0 +1,103 @@
+{
+  "theme": "light",
+  "archetype": "4 (Swiss & High-Contrast)",
+  "design_philosophy": "Frictionless, minimalist, single-metric focused, and highly contextual. Emulating Stripe's financial clarity and Linear's operational efficiency. High contrast, monochrome base with sharp, functional color accents.",
+  "colors": {
+    "background": "#F9F9FB",
+    "surface": "#FFFFFF",
+    "primary": "#0A0A0A",
+    "primary_hover": "#27272A",
+    "accent": "#002FA7",
+    "accent_hover": "#00227A",
+    "text_primary": "#0A0A0A",
+    "text_secondary": "#52525B",
+    "border": "#E4E4E7",
+    "status_success": "#10B981",
+    "status_warning": "#F59E0B",
+    "status_error": "#EF4444"
+  },
+  "typography": {
+    "heading_font": "Cabinet Grotesk",
+    "body_font": "Inter",
+    "scales": {
+      "h1": "text-4xl sm:text-5xl lg:text-6xl tracking-tight leading-none font-bold",
+      "h2": "text-2xl sm:text-3xl lg:text-4xl tracking-tight leading-none font-bold",
+      "h3": "text-xl sm:text-2xl tracking-tight font-semibold",
+      "h4": "text-lg sm:text-xl tracking-tight font-semibold",
+      "body": "text-base leading-relaxed",
+      "small": "text-sm leading-relaxed",
+      "overline": "text-xs uppercase tracking-[0.2em] font-semibold"
+    }
+  },
+  "spacing_and_layout": {
+    "general": "Generous Spacing Philosophy. Use 2-3x more spacing. Containers with borders must have internal padding (p-6 or p-8) to prevent text collision.",
+    "product_page": "Bento Grid Mode A (Tetris Grid). Asymmetry, Visual Tension. grid-cols-1 md:grid-cols-8 lg:grid-cols-12 with wide gaps (gap-8).",
+    "dashboard": "Control Room Grid (Mode B). Dense, Data Correlation. grid-cols-1 md:grid-cols-3 lg:grid-cols-4 with tight gaps (gap-4 or gap-6). Pure HTML/Tailwind HTML structures where Shadcn constraints apply.",
+    "mobile": "Mobile-first. Images MUST NOT exceed 80vh on mobile."
+  },
+  "components": {
+    "buttons": "Flat, monochrome or sharp accent. 1px borders if outlined. Hover states must explicitly define bg and text color.",
+    "cards": "Subtle roundness (max 8px radius) or completely flat with sharp edges. 1px solid border (border-zinc-200), NO default soft shadow. Hover: -translate-y-1, shadow-lg.",
+    "inputs": "Shadcn defaults but strip Vercel look. Flat backgrounds, sharp or 8px max radius borders.",
+    "header": "Crystal Glassmorphism: bg-white/70, backdrop-blur-xl, backdrop-saturate-150, border-b border-white/40. Navigation MUST be visible on desktop.",
+    "tables": "Grid Borders: border-collapse. Data tables with sticky headers. Text size text-sm.",
+    "charts": "Shadcn charts or Recharts. Minimalist axes, no background grid lines, use single distinct color per metric.",
+    "badges": "Square or slight rounded corners. High contrast (e.g., black text on pale gray bg) or functional color."
+  },
+  "motion_and_interactions": {
+    "hover": "Explicit hover states on all interactables. transition-all duration-200 ease-in-out.",
+    "focus": "High contrast focus rings. focus:ring-2 focus:ring-accent focus:outline-none.",
+    "entrance": "Staggered fade-up for product grids and dashboard widgets using Framer Motion."
+  },
+  "accessibility": {
+    "contrast": "Ensure 4.5:1 ratio for normal text. Use text shadow over images.",
+    "motion": "Respect prefers-reduced-motion.",
+    "testing": "All interactive elements MUST include data-testid attribute with kebab-case role-based names."
+  },
+  "media": {
+    "image_urls": [
+      {
+        "category": "hero_product",
+        "url": "https://images.pexels.com/photos/14973938/pexels-photo-14973938.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "description": "Elegant minimalist product in a moody setting. Use for storefront hero section."
+      },
+      {
+        "category": "featured_product_1",
+        "url": "https://images.unsplash.com/photo-1655657874630-2da5679ef515?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA3MDR8MHwxfHNlYXJjaHwzfHxtb2Rlcm4lMjBtaW5pbWFsaXN0JTIwcHJvZHVjdHxlbnwwfHx8fDE3ODE4MDM3NTJ8MA&ixlib=rb-4.1.0&q=85",
+        "description": "Minimalist plant vase for featured product card."
+      },
+      {
+        "category": "featured_product_2",
+        "url": "https://images.unsplash.com/photo-1617214922084-5db8d3c3df5a?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA3MDR8MHwxfHNlYXJjaHwyfHxtb2Rlcm4lMjBtaW5pbWFsaXN0JTIwcHJvZHVjdHxlbnwwfHx8fDE3ODE4MDM3NTJ8MA&ixlib=rb-4.1.0&q=85",
+        "description": "Minimalist black and gray container."
+      },
+      {
+        "category": "lifestyle_hero",
+        "url": "https://images.pexels.com/photos/6612284/pexels-photo-6612284.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "description": "People using laptop for online shopping. Use for category or about sections."
+      },
+      {
+        "category": "lifestyle_checkout",
+        "url": "https://images.pexels.com/photos/6612279/pexels-photo-6612279.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "description": "Person using laptop for online shopping holding credit card. Good for checkout or cart empty states."
+      }
+    ]
+  },
+  "specific_page_guidelines": {
+    "home_page": "Hero metric/product focus. Asymmetric layout with large imagery. Use grid-cols-12 bento approach. Clear CTA.",
+    "product_catalog": "Grid of modern cards (flat, 1px border, hover translation). Sidebar or top-drawer for filters.",
+    "product_details": "Immersive image gallery. Use sticky product info on the right. Large typographic hierarchy for price and title.",
+    "shopping_cart_checkout": "Progressive disclosure. Hide navigation, focus purely on the transaction. Right-aligned order summary.",
+    "user_dashboard": "Control Room Grid. Minimalist widgets showing recent orders, wishlist items.",
+    "admin_dashboard": "Stripe/Linear style. Single hero metric (e.g., Total Revenue) at top left. High contrast, single-metric focus. Data tables with dense row padding (py-2)."
+  },
+  "instructions_to_main_agent": [
+    "Install and configure 'Cabinet Grotesk' font for headings and 'Inter' for body.",
+    "Use Shadcn UI for all interactive logic, but strip default shadows and heavy border radii (max rounded-md or rounded-none).",
+    "Implement 'data-testid' attributes on ALL buttons, inputs, links, and key UI elements.",
+    "Use Framer Motion for staggered page loads and micro-interactions.",
+    "For admin dashboard, implement sticky headers and glassmorphism only where content scrolls underneath.",
+    "Never use generic placeholder images; use the provided media URLs exclusively.",
+    "Strictly follow the color palette. Do not use teal or purple. Use the Klein Blue accent sparingly."
+  ]
+}
