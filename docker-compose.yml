@@ -1,0 +1,50 @@
+version: "3.9"
+
+services:
+  mongodb:
+    image: mongo:7
+    container_name: shopflow-mongo
+    restart: unless-stopped
+    volumes:
+      - mongo_data:/data/db
+    ports:
+      - "27017:27017"
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: shopflow-backend
+    restart: unless-stopped
+    depends_on:
+      - mongodb
+    environment:
+      MONGO_URL: mongodb://mongodb:27017
+      DB_NAME: shopflow
+      CORS_ORIGINS: http://localhost:3000
+      JWT_SECRET: ${JWT_SECRET:-please-change-this-64-char-secret}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@shopflow.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin@123}
+      TEST_USER_EMAIL: ${TEST_USER_EMAIL:-user@shopflow.com}
+      TEST_USER_PASSWORD: ${TEST_USER_PASSWORD:-User@123}
+      STRIPE_API_KEY: ${STRIPE_API_KEY:-sk_test_emergent}
+      EMERGENT_LLM_KEY: ${EMERGENT_LLM_KEY:-}
+      APP_NAME: shopflow
+    ports:
+      - "8001:8001"
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+      args:
+        REACT_APP_BACKEND_URL: http://localhost:8001
+    container_name: shopflow-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "3000:3000"
+
+volumes:
+  mongo_data:
