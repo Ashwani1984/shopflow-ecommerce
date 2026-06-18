@@ -5,6 +5,7 @@ import { ArrowUpRight, Truck, ShieldCheck, RotateCcw, Sparkles } from "lucide-re
 import { api } from "@/lib/api";
 import { ProductCard } from "@/components/ProductCard";
 import { Button } from "@/components/ui/button";
+import { SEO } from "@/components/SEO";
 
 const fadeUp = {
   initial: { opacity: 0, y: 12 },
@@ -24,6 +25,7 @@ export default function HomePage() {
 
   return (
     <div data-testid="home-page">
+      <SEO title="Objects for the considered life" description="A curated commerce platform for serious operators. Storefront, payments, fulfilment, and dashboards built into a single elegant system." />
       {/* HERO — bento grid */}
       <section className="relative max-w-[1400px] mx-auto px-6 lg:px-10 pt-12 lg:pt-20 pb-16">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-8">

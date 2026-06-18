@@ -21,6 +21,7 @@ export function Footer() {
             <li><Link to="/shop?category=Home" className="text-zinc-600 hover:text-zinc-900">Home</Link></li>
             <li><Link to="/shop?category=Apparel" className="text-zinc-600 hover:text-zinc-900">Apparel</Link></li>
             <li><Link to="/shop?category=Tech" className="text-zinc-600 hover:text-zinc-900">Tech</Link></li>
+            <li><Link to="/blog" className="text-zinc-600 hover:text-zinc-900">Journal</Link></li>
           </ul>
         </div>
 

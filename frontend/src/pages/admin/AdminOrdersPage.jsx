@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
-import { api, money } from "@/lib/api";
+import { api, money, API_BASE } from "@/lib/api";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Download } from "lucide-react";
 import { toast } from "sonner";
 
 export default function AdminOrdersPage() {
@@ -18,9 +20,18 @@ export default function AdminOrdersPage() {
 
   return (
     <div className="p-8 lg:p-10" data-testid="admin-orders-page">
-      <div className="overline text-zinc-500 mb-2">Operations</div>
-      <h1 className="font-display text-4xl font-bold tracking-tight">Orders</h1>
-      <p className="text-sm text-zinc-500 mt-2">{orders.length} orders</p>
+      <div className="flex items-end justify-between mb-2 gap-4 flex-wrap">
+        <div>
+          <div className="overline text-zinc-500 mb-2">Operations</div>
+          <h1 className="font-display text-4xl font-bold tracking-tight">Orders</h1>
+          <p className="text-sm text-zinc-500 mt-2">{orders.length} orders</p>
+        </div>
+        <a href={`${API_BASE}/admin/orders/export.csv`} target="_blank" rel="noreferrer">
+          <Button variant="outline" className="rounded-md border-zinc-300" data-testid="export-orders-csv">
+            <Download className="w-4 h-4 mr-2" /> Export CSV
+          </Button>
+        </a>
+      </div>
 
       <div className="mt-8 border border-zinc-200 bg-white rounded-md overflow-hidden">
         <table className="w-full text-sm">

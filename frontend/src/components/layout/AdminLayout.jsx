@@ -1,6 +1,7 @@
 import { Outlet, NavLink, Link, useNavigate } from "react-router-dom";
-import { LayoutDashboard, Package, ShoppingCart, Users, Tag, LogOut, ArrowLeft } from "lucide-react";
+import { LayoutDashboard, Package, ShoppingCart, Users, Tag, LogOut, ArrowLeft, FileText } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 export default function AdminLayout() {
   const { user, logout } = useAuth();
@@ -26,6 +27,7 @@ export default function AdminLayout() {
           <NavLink to="/admin/products" className={itemCls} data-testid="admin-nav-products"><Package className="w-4 h-4" /> Products</NavLink>
           <NavLink to="/admin/orders" className={itemCls} data-testid="admin-nav-orders"><ShoppingCart className="w-4 h-4" /> Orders</NavLink>
           <NavLink to="/admin/categories" className={itemCls} data-testid="admin-nav-categories"><Tag className="w-4 h-4" /> Categories</NavLink>
+          <NavLink to="/admin/blog" className={itemCls} data-testid="admin-nav-blog"><FileText className="w-4 h-4" /> Journal</NavLink>
           <NavLink to="/admin/users" className={itemCls} data-testid="admin-nav-users"><Users className="w-4 h-4" /> Users</NavLink>
         </nav>
         <div className="p-4 border-t border-zinc-200">
@@ -33,10 +35,11 @@ export default function AdminLayout() {
             <div className="h-9 w-9 grid place-items-center rounded-full bg-zinc-900 text-white text-sm font-semibold">
               {(user?.name || "A").charAt(0).toUpperCase()}
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="text-sm font-semibold truncate">{user?.name}</div>
               <div className="text-xs text-zinc-500 capitalize">{user?.role}</div>
             </div>
+            <ThemeToggle className="-mr-1" />
           </div>
           <button onClick={() => { logout(); nav("/"); }} className="w-full text-xs text-zinc-600 hover:text-zinc-900 flex items-center gap-2" data-testid="admin-logout">
             <LogOut className="w-3.5 h-3.5" /> Sign out

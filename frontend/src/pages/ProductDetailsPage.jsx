@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
+import { ProductGallery } from "@/components/ProductGallery";
+import { SEO } from "@/components/SEO";
 import { toast } from "sonner";
 
 export default function ProductDetailsPage() {
@@ -71,13 +73,10 @@ export default function ProductDetailsPage() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-12 gap-8 lg:gap-12">
+        <SEO title={product.name} description={product.description} image={product.images?.[0]} />
         {/* Gallery */}
         <div className="md:col-span-7">
-          <div className="aspect-[4/5] bg-zinc-100 rounded-md overflow-hidden grain relative">
-            {product.images?.[0] && (
-              <img src={product.images[0]} alt={product.name} className="w-full h-full object-cover" />
-            )}
-          </div>
+          <ProductGallery images={product.images || []} alt={product.name} />
         </div>
 
         {/* Info */}

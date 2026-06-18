@@ -1,16 +1,17 @@
 import { useEffect, useState } from "react";
-import { api, money, formatApiErrorDetail } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, Pencil, Trash2 } from "lucide-react";
+import { Plus, Pencil, Trash2, Download } from "lucide-react";
 import { toast } from "sonner";
+import { ImageUploader } from "@/components/ImageUploader";
+import { api, formatApiErrorDetail, money, API_BASE } from "@/lib/api";
 
 const empty = {
   name: "", description: "", price: 0, compare_at_price: null,
-  category: "", images: [""], stock: 0, featured: false, rating: 0, review_count: 0,
+  category: "", images: [], stock: 0, featured: false, rating: 0, review_count: 0,
 };
 
 export default function AdminProductsPage() {
@@ -33,7 +34,7 @@ export default function AdminProductsPage() {
     setForm({
       name: p.name, description: p.description, price: p.price,
       compare_at_price: p.compare_at_price, category: p.category,
-      images: p.images?.length ? p.images : [""], stock: p.stock,
+      images: p.images?.length ? p.images : [], stock: p.stock,
       featured: !!p.featured, rating: p.rating || 0, review_count: p.review_count || 0,
     });
     setOpen(true);
@@ -41,7 +42,7 @@ export default function AdminProductsPage() {
 
   const save = async () => {
     try {
-      const payload = { ...form, price: Number(form.price), stock: Number(form.stock), images: form.images.filter(Boolean), compare_at_price: form.compare_at_price ? Number(form.compare_at_price) : null };
+      const payload = { ...form, price: Number(form.price), stock: Number(form.stock), images: (form.images || []).filter(Boolean), compare_at_price: form.compare_at_price ? Number(form.compare_at_price) : null };
       if (editing) await api.put(`/products/${editing.id}`, payload);
       else await api.post("/products", payload);
       toast.success(editing ? "Product updated" : "Product created");
@@ -67,6 +68,11 @@ export default function AdminProductsPage() {
           <h1 className="font-display text-4xl font-bold tracking-tight">Products</h1>
         </div>
         <div className="flex items-center gap-3">
+          <a href={`${API_BASE}/admin/products/export.csv`} target="_blank" rel="noreferrer">
+            <Button variant="outline" className="rounded-md border-zinc-300 h-10" data-testid="export-products-csv">
+              <Download className="w-4 h-4 mr-2" /> Export
+            </Button>
+          </a>
           <Input placeholder="Search…" value={filter} onChange={(e) => setFilter(e.target.value)} className="w-56 h-10 rounded-md" data-testid="admin-products-search" />
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
@@ -107,8 +113,10 @@ export default function AdminProductsPage() {
                   </Select>
                 </div>
                 <div className="col-span-2">
-                  <Label className="text-xs uppercase tracking-wider">Image URL</Label>
-                  <Input value={form.images[0] || ""} onChange={(e) => setForm({ ...form, images: [e.target.value] })} placeholder="https://…" className="mt-1.5 h-10" data-testid="form-image" />
+                  <Label className="text-xs uppercase tracking-wider">Images</Label>
+                  <div className="mt-1.5">
+                    <ImageUploader value={form.images || []} onChange={(imgs) => setForm({ ...form, images: imgs })} />
+                  </div>
                 </div>
                 <div className="col-span-2 flex items-center gap-2">
                   <input type="checkbox" checked={form.featured} onChange={(e) => setForm({ ...form, featured: e.target.checked })} id="featured" />

@@ -36,6 +36,29 @@
     --chart-4: 158 64% 40%;
     --chart-5: 38 92% 50%;
   }
+
+  .dark {
+    --background: 240 6% 8%;
+    --surface: 240 6% 12%;
+    --foreground: 0 0% 96%;
+    --card: 240 6% 12%;
+    --card-foreground: 0 0% 96%;
+    --popover: 240 6% 12%;
+    --popover-foreground: 0 0% 96%;
+    --primary: 0 0% 96%;
+    --primary-foreground: 0 0% 8%;
+    --secondary: 240 5% 18%;
+    --secondary-foreground: 0 0% 96%;
+    --muted: 240 5% 18%;
+    --muted-foreground: 240 4% 60%;
+    --accent: 222 90% 60%;
+    --accent-foreground: 0 0% 8%;
+    --destructive: 0 70% 55%;
+    --destructive-foreground: 0 0% 96%;
+    --border: 240 5% 22%;
+    --input: 240 5% 22%;
+    --ring: 222 90% 60%;
+  }
 }
 
 * {
@@ -45,6 +68,7 @@
 html, body, #root {
   background-color: hsl(var(--background));
   color: hsl(var(--foreground));
+  transition: background-color 200ms ease, color 200ms ease;
 }
 
 body {
@@ -80,6 +104,10 @@ body {
   backdrop-filter: saturate(150%) blur(20px);
   -webkit-backdrop-filter: saturate(150%) blur(20px);
   border-bottom: 1px solid rgba(228, 228, 231, 0.6);
+}
+.dark .glass-header {
+  background-color: rgba(20, 20, 24, 0.7);
+  border-bottom-color: rgba(63, 63, 70, 0.6);
 }
 
 /* Selection */
@@ -126,3 +154,32 @@ body {
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: #d4d4d8; border-radius: 999px; }
 ::-webkit-scrollbar-thumb:hover { background: #a1a1aa; }
+
+/* ===== Dark mode mappings for utility-classed surfaces =====
+   Pages mostly use Tailwind zinc-* utilities directly. To avoid touching
+   every page, we map common surface classes under .dark. Keep this list
+   intentionally small and predictable. */
+.dark { color-scheme: dark; }
+.dark body { background-color: #0a0a0c; }
+.dark .bg-white { background-color: #18181b !important; }
+.dark .bg-zinc-50 { background-color: #1f1f23 !important; }
+.dark .bg-zinc-100 { background-color: #27272a !important; }
+.dark .bg-\[\#F9F9FB\] { background-color: #0a0a0c !important; }
+.dark .text-zinc-900 { color: #fafafa !important; }
+.dark .text-zinc-600 { color: #a1a1aa !important; }
+.dark .text-zinc-500 { color: #a1a1aa !important; }
+.dark .text-zinc-400 { color: #71717a !important; }
+.dark .border-zinc-200 { border-color: #27272a !important; }
+.dark .border-zinc-100 { border-color: #27272a !important; }
+.dark .hover\:bg-zinc-50:hover { background-color: #27272a !important; }
+.dark .hover\:bg-zinc-100:hover { background-color: #27272a !important; }
+.dark .text-zinc-700 { color: #d4d4d8 !important; }
+.dark .from-zinc-50 { --tw-gradient-from: #18181b !important; }
+.dark .glass-header { background-color: rgba(20, 20, 24, 0.72) !important; }
+/* CTA dark surface stays dark — invert to light card */
+.dark .bg-zinc-900 { background-color: #f4f4f5 !important; }
+.dark .bg-zinc-800 { background-color: #e4e4e7 !important; }
+.dark .bg-zinc-900 .text-white { color: #0a0a0a !important; }
+.dark .text-white\/80 { color: rgba(10, 10, 10, 0.8) !important; }
+.dark .text-zinc-300 { color: #52525b !important; }
+.dark .text-zinc-400.overline { color: #71717a !important; }

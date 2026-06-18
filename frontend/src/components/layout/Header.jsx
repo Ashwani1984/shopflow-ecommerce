@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { Button } from "@/components/ui/button";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -43,6 +44,7 @@ export function Header() {
           <NavLink to="/shop?category=Home" className={navLinkCls} data-testid="nav-home-cat">Home Goods</NavLink>
           <NavLink to="/shop?category=Apparel" className={navLinkCls} data-testid="nav-apparel">Apparel</NavLink>
           <NavLink to="/shop?category=Tech" className={navLinkCls} data-testid="nav-tech">Tech</NavLink>
+          <NavLink to="/blog" className={navLinkCls} data-testid="nav-blog">Journal</NavLink>
         </nav>
 
         <div className="flex items-center gap-2">
@@ -69,6 +71,7 @@ export function Header() {
               <span className="absolute -top-0.5 -right-0.5 bg-zinc-900 text-white text-[10px] font-semibold h-4 min-w-4 px-1 rounded-full grid place-items-center" data-testid="cart-count">{count}</span>
             )}
           </Link>
+          <ThemeToggle />
 
           {user ? (
             <DropdownMenu>

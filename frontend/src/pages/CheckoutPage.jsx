@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { api, money, formatApiErrorDetail } from "@/lib/api";
@@ -9,9 +8,8 @@ import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 
 export default function CheckoutPage() {
-  const { cart, refreshCart } = useCart();
+  const { cart } = useCart();
   const { user } = useAuth();
-  const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [form, setForm] = useState({
     full_name: user?.name || "",
@@ -32,10 +30,15 @@ export default function CheckoutPage() {
     e.preventDefault();
     setLoading(true);
     try {
-      const { data } = await api.post("/checkout", form);
-      await refreshCart();
-      toast.success("Order placed successfully");
-      navigate(`/orders/${data.id}`);
+      const { data } = await api.post("/checkout", {
+        origin_url: window.location.origin,
+        shipping: form,
+      });
+      if (data.checkout_url) {
+        window.location.href = data.checkout_url;
+        return;
+      }
+      toast.error("Could not start checkout");
     } catch (err) {
       toast.error(formatApiErrorDetail(err.response?.data?.detail));
     } finally {
@@ -71,8 +74,9 @@ export default function CheckoutPage() {
           </section>
           <section>
             <h2 className="font-display text-xl font-bold mb-4">Payment</h2>
-            <div className="border border-zinc-200 rounded-md p-5 bg-zinc-50 text-sm text-zinc-600">
-              This is a demonstration checkout. Orders are placed with a mock payment record — no real card is charged.
+            <div className="border border-zinc-200 rounded-md p-5 bg-zinc-50 text-sm">
+              <div className="font-semibold mb-1">Stripe Checkout</div>
+              <p className="text-zinc-600 leading-relaxed">You'll be redirected to Stripe to complete payment securely. <span className="text-zinc-900 font-medium">Test mode</span> — use card <span className="font-mono-tab">4242 4242 4242 4242</span> with any future expiry and CVC.</p>
             </div>
           </section>
         </div>
@@ -103,7 +107,7 @@ export default function CheckoutPage() {
               </div>
             </dl>
             <Button type="submit" disabled={loading || cart.items.length === 0} className="w-full mt-6 h-11 bg-zinc-900 hover:bg-zinc-800 rounded-md" data-testid="place-order-btn">
-              {loading ? "Placing order…" : "Place order"}
+              {loading ? "Redirecting to Stripe…" : "Pay with Stripe"}
             </Button>
           </div>
         </aside>

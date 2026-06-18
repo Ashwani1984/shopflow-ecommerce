@@ -5,20 +5,28 @@ ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
 import os
+import io
+import csv
 import logging
 import uuid
 import secrets
+import requests
 from datetime import datetime, timezone, timedelta
 from typing import List, Optional, Annotated
 
 import bcrypt
 import jwt
 from bson import ObjectId
-from fastapi import FastAPI, APIRouter, HTTPException, Depends, Request, Response, Query
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, APIRouter, HTTPException, Depends, Request, Response, Query, UploadFile, File, Header
+from fastapi.responses import JSONResponse, StreamingResponse
 from motor.motor_asyncio import AsyncIOMotorClient
 from pydantic import BaseModel, Field, ConfigDict, EmailStr, BeforeValidator
 from starlette.middleware.cors import CORSMiddleware
+from emergentintegrations.payments.stripe.checkout import (
+    StripeCheckout,
+    CheckoutSessionRequest,
+    CheckoutStatusResponse,
+)
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -175,6 +183,30 @@ class ReviewIn(BaseModel):
     comment: str = ""
 
 
+class ForgotPasswordIn(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordIn(BaseModel):
+    token: str
+    password: str = Field(min_length=6)
+
+
+class CheckoutIntentIn(BaseModel):
+    origin_url: str
+    shipping: CheckoutIn
+
+
+class BlogPostIn(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    slug: Optional[str] = None
+    excerpt: str = ""
+    content: str
+    cover_image: Optional[str] = None
+    tags: List[str] = []
+    published: bool = True
+
+
 # ---------- Serialization ----------
 def serialize_doc(doc: dict) -> dict:
     if not doc:
@@ -275,6 +307,52 @@ async def refresh_token(request: Request, response: Response):
         return {"access_token": access}
     except jwt.InvalidTokenError:
         raise HTTPException(status_code=401, detail="Invalid refresh token")
+
+
+@api.post("/auth/forgot-password")
+async def forgot_password(payload: ForgotPasswordIn):
+    email = payload.email.lower().strip()
+    user = await db.users.find_one({"email": email})
+    # Always respond 200 to avoid email enumeration
+    if user:
+        token = secrets.token_urlsafe(32)
+        await db.password_reset_tokens.insert_one({
+            "token": token,
+            "user_id": str(user["_id"]),
+            "email": email,
+            "expires_at": iso(now_utc() + timedelta(hours=1)),
+            "used": False,
+            "created_at": iso(now_utc()),
+        })
+        # No email provider configured — log link to console for the demo
+        logger.info("[PASSWORD RESET] %s → token=%s", email, token)
+    return {"ok": True, "message": "If that email exists, a reset link has been sent."}
+
+
+@api.post("/auth/reset-password")
+async def reset_password(payload: ResetPasswordIn):
+    rec = await db.password_reset_tokens.find_one({"token": payload.token, "used": False})
+    if not rec:
+        raise HTTPException(400, "Invalid or expired token")
+    if datetime.fromisoformat(rec["expires_at"]) < now_utc():
+        raise HTTPException(400, "Token expired")
+    await db.users.update_one(
+        {"_id": ObjectId(rec["user_id"])},
+        {"$set": {"password_hash": hash_password(payload.password)}},
+    )
+    await db.password_reset_tokens.update_one({"token": payload.token}, {"$set": {"used": True, "used_at": iso(now_utc())}})
+    return {"ok": True}
+
+
+@api.get("/auth/dev/reset-link/{email}")
+async def dev_reset_link(email: str, _: dict = Depends(require_admin)):
+    """Admin-only helper to retrieve the latest unused reset token (since email is disabled in demo)."""
+    rec = await db.password_reset_tokens.find_one(
+        {"email": email.lower().strip(), "used": False}, sort=[("_id", -1)]
+    )
+    if not rec:
+        raise HTTPException(404, "No pending reset for this email")
+    return {"email": rec["email"], "token": rec["token"], "expires_at": rec["expires_at"]}
 
 
 # ---------- Categories ----------
@@ -488,14 +566,28 @@ async def remove_wishlist(product_id: str, user: dict = Depends(get_current_user
     return await get_wishlist(user)
 
 
-# ---------- Orders ----------
+# ---------- Orders & Stripe Checkout ----------
+def _get_stripe_checkout(request: Request) -> StripeCheckout:
+    api_key = os.environ["STRIPE_API_KEY"]
+    # Webhook URL using request base URL (which honours ingress)
+    base = str(request.base_url).rstrip("/")
+    webhook_url = f"{base}/api/webhook/stripe"
+    return StripeCheckout(api_key=api_key, webhook_url=webhook_url)
+
+
 @api.post("/checkout")
-async def checkout(payload: CheckoutIn, user: dict = Depends(get_current_user)):
+async def checkout(payload: CheckoutIntentIn, request: Request, user: dict = Depends(get_current_user)):
+    """Create a pending order + Stripe checkout session. Frontend will redirect to session.url."""
     user_id = str(user["_id"])
     cart = await _hydrate_cart(user_id)
     if not cart["items"]:
         raise HTTPException(400, "Cart is empty")
+
+    # Create pending order (server-authoritative totals)
+    order_id = str(uuid.uuid4())
     order_doc = {
+        "_id": ObjectId(),
+        "order_uid": order_id,
         "user_id": user_id,
         "user_email": user["email"],
         "items": cart["items"],
@@ -503,17 +595,151 @@ async def checkout(payload: CheckoutIn, user: dict = Depends(get_current_user)):
         "tax": cart["tax"],
         "shipping": cart["shipping"],
         "total": cart["total"],
-        "shipping_address": payload.model_dump(),
-        "payment_method": payload.payment_method,
-        "status": "processing",
+        "shipping_address": payload.shipping.model_dump(),
+        "payment_method": "stripe",
+        "status": "pending_payment",
+        "payment_status": "unpaid",
         "tracking_code": "TRK" + secrets.token_hex(5).upper(),
         "created_at": iso(now_utc()),
         "updated_at": iso(now_utc()),
     }
-    res = await db.orders.insert_one(order_doc)
-    await db.carts.update_one({"user_id": user_id}, {"$set": {"items": []}})
-    order_doc["_id"] = res.inserted_id
-    return serialize_doc(order_doc)
+    await db.orders.insert_one(order_doc)
+
+    # Create Stripe checkout session — amount taken from server cart, never from frontend
+    origin = payload.origin_url.rstrip("/")
+    success_url = f"{origin}/orders/success?session_id={{CHECKOUT_SESSION_ID}}"
+    cancel_url = f"{origin}/checkout?cancelled=1"
+
+    stripe_checkout = _get_stripe_checkout(request)
+    session_req = CheckoutSessionRequest(
+        amount=float(cart["total"]),
+        currency="usd",
+        success_url=success_url,
+        cancel_url=cancel_url,
+        metadata={
+            "order_uid": order_id,
+            "user_id": user_id,
+            "user_email": user["email"],
+        },
+    )
+    session = await stripe_checkout.create_checkout_session(session_req)
+
+    # Record payment transaction
+    txn_doc = {
+        "session_id": session.session_id,
+        "order_uid": order_id,
+        "user_id": user_id,
+        "user_email": user["email"],
+        "amount": float(cart["total"]),
+        "currency": "usd",
+        "payment_status": "initiated",
+        "status": "open",
+        "metadata": {"order_uid": order_id, "user_id": user_id},
+        "created_at": iso(now_utc()),
+        "updated_at": iso(now_utc()),
+    }
+    await db.payment_transactions.insert_one(txn_doc)
+
+    # Link session_id back to the order
+    await db.orders.update_one(
+        {"order_uid": order_id},
+        {"$set": {"stripe_session_id": session.session_id, "updated_at": iso(now_utc())}},
+    )
+
+    return {"checkout_url": session.url, "session_id": session.session_id, "order_uid": order_id}
+
+
+@api.get("/checkout/status/{session_id}")
+async def checkout_status(session_id: str, request: Request, user: dict = Depends(get_current_user)):
+    """Poll Stripe for status and idempotently finalise the order."""
+    stripe_checkout = _get_stripe_checkout(request)
+    status: CheckoutStatusResponse = await stripe_checkout.get_checkout_status(session_id)
+
+    txn = await db.payment_transactions.find_one({"session_id": session_id})
+    if not txn:
+        raise HTTPException(404, "Transaction not found")
+
+    # Update transaction state
+    await db.payment_transactions.update_one(
+        {"session_id": session_id},
+        {"$set": {
+            "status": status.status,
+            "payment_status": status.payment_status,
+            "amount_total": status.amount_total,
+            "updated_at": iso(now_utc()),
+        }},
+    )
+
+    order_uid = txn.get("order_uid") or status.metadata.get("order_uid")
+    order = await db.orders.find_one({"order_uid": order_uid}) if order_uid else None
+
+    # Idempotent finalisation
+    if order and status.payment_status == "paid" and order.get("payment_status") != "paid":
+        await db.orders.update_one(
+            {"order_uid": order_uid},
+            {"$set": {
+                "status": "processing",
+                "payment_status": "paid",
+                "paid_at": iso(now_utc()),
+                "updated_at": iso(now_utc()),
+            }},
+        )
+        # Clear cart on success
+        if order.get("user_id"):
+            await db.carts.update_one({"user_id": order["user_id"]}, {"$set": {"items": []}})
+        order = await db.orders.find_one({"order_uid": order_uid})
+
+    return {
+        "session_id": session_id,
+        "status": status.status,
+        "payment_status": status.payment_status,
+        "amount_total": status.amount_total,
+        "currency": status.currency,
+        "order": serialize_doc(order) if order else None,
+    }
+
+
+@api.post("/webhook/stripe")
+async def stripe_webhook(request: Request):
+    body = await request.body()
+    signature = request.headers.get("Stripe-Signature")
+    stripe_checkout = _get_stripe_checkout(request)
+    try:
+        event = await stripe_checkout.handle_webhook(body, signature)
+    except Exception as e:
+        logger.warning("Stripe webhook handle error: %s", e)
+        raise HTTPException(400, "Invalid webhook")
+
+    session_id = getattr(event, "session_id", None)
+    payment_status = getattr(event, "payment_status", None)
+    metadata = getattr(event, "metadata", {}) or {}
+
+    if session_id:
+        await db.payment_transactions.update_one(
+            {"session_id": session_id},
+            {"$set": {
+                "webhook_event": getattr(event, "event_type", None),
+                "payment_status": payment_status,
+                "updated_at": iso(now_utc()),
+            }},
+        )
+        order_uid = metadata.get("order_uid")
+        if order_uid and payment_status == "paid":
+            order = await db.orders.find_one({"order_uid": order_uid})
+            if order and order.get("payment_status") != "paid":
+                await db.orders.update_one(
+                    {"order_uid": order_uid},
+                    {"$set": {
+                        "status": "processing",
+                        "payment_status": "paid",
+                        "paid_at": iso(now_utc()),
+                        "updated_at": iso(now_utc()),
+                    }},
+                )
+                if order.get("user_id"):
+                    await db.carts.update_one({"user_id": order["user_id"]}, {"$set": {"items": []}})
+    return {"received": True}
+
 
 
 @api.get("/orders")
@@ -625,6 +851,227 @@ async def admin_update_order(order_id: str, status: str = Query(...), _: dict = 
 async def admin_users(_: dict = Depends(require_admin)):
     docs = await db.users.find({}, {"password_hash": 0}).to_list(500)
     return [serialize_doc(d) for d in docs]
+
+
+@api.get("/admin/orders/export.csv")
+async def admin_export_orders_csv(_: dict = Depends(require_admin)):
+    docs = await db.orders.find({}).sort([("_id", -1)]).to_list(5000)
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow([
+        "tracking_code", "user_email", "items_count", "subtotal", "tax",
+        "shipping", "total", "status", "payment_status", "created_at",
+    ])
+    for o in docs:
+        writer.writerow([
+            o.get("tracking_code", ""),
+            o.get("user_email", ""),
+            len(o.get("items", [])),
+            o.get("subtotal", 0),
+            o.get("tax", 0),
+            o.get("shipping", 0),
+            o.get("total", 0),
+            o.get("status", ""),
+            o.get("payment_status", ""),
+            o.get("created_at", ""),
+        ])
+    buf.seek(0)
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": f"attachment; filename=orders-{now_utc().date().isoformat()}.csv"},
+    )
+
+
+@api.get("/admin/products/export.csv")
+async def admin_export_products_csv(_: dict = Depends(require_admin)):
+    docs = await db.products.find({}).to_list(5000)
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["id", "name", "category", "price", "stock", "featured", "rating", "review_count"])
+    for p in docs:
+        writer.writerow([
+            str(p["_id"]), p.get("name", ""), p.get("category", ""),
+            p.get("price", 0), p.get("stock", 0), p.get("featured", False),
+            p.get("rating", 0), p.get("review_count", 0),
+        ])
+    buf.seek(0)
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": f"attachment; filename=products-{now_utc().date().isoformat()}.csv"},
+    )
+
+
+# ---------- Object Storage (Emergent) ----------
+STORAGE_URL = "https://integrations.emergentagent.com/objstore/api/v1/storage"
+APP_NAME = os.environ.get("APP_NAME", "shopflow")
+_storage_key: Optional[str] = None
+
+
+def init_storage() -> Optional[str]:
+    global _storage_key
+    if _storage_key:
+        return _storage_key
+    em_key = os.environ.get("EMERGENT_LLM_KEY")
+    if not em_key:
+        logger.warning("EMERGENT_LLM_KEY not set — object storage disabled")
+        return None
+    try:
+        resp = requests.post(f"{STORAGE_URL}/init", json={"emergent_key": em_key}, timeout=30)
+        resp.raise_for_status()
+        _storage_key = resp.json().get("storage_key")
+        logger.info("Object storage initialised")
+        return _storage_key
+    except Exception as e:
+        logger.error("Storage init failed: %s", e)
+        return None
+
+
+def put_object(path: str, data: bytes, content_type: str) -> dict:
+    key = init_storage()
+    if not key:
+        raise HTTPException(500, "Object storage unavailable")
+    resp = requests.put(
+        f"{STORAGE_URL}/objects/{path}",
+        headers={"X-Storage-Key": key, "Content-Type": content_type},
+        data=data, timeout=120,
+    )
+    if resp.status_code == 403:
+        # Re-init once on auth failure
+        global _storage_key
+        _storage_key = None
+        key = init_storage()
+        if not key:
+            raise HTTPException(500, "Storage auth failed")
+        resp = requests.put(
+            f"{STORAGE_URL}/objects/{path}",
+            headers={"X-Storage-Key": key, "Content-Type": content_type},
+            data=data, timeout=120,
+        )
+    resp.raise_for_status()
+    return resp.json()
+
+
+def get_object(path: str) -> tuple[bytes, str]:
+    key = init_storage()
+    if not key:
+        raise HTTPException(500, "Object storage unavailable")
+    resp = requests.get(
+        f"{STORAGE_URL}/objects/{path}",
+        headers={"X-Storage-Key": key}, timeout=60,
+    )
+    resp.raise_for_status()
+    return resp.content, resp.headers.get("Content-Type", "application/octet-stream")
+
+
+MIME_BY_EXT = {
+    "jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png",
+    "gif": "image/gif", "webp": "image/webp",
+}
+
+
+@api.post("/uploads/image")
+async def upload_image(file: UploadFile = File(...), user: dict = Depends(require_admin)):
+    """Admin-only image upload. Returns a public-style URL that can be embedded directly."""
+    name = file.filename or "upload"
+    ext = (name.rsplit(".", 1)[-1] if "." in name else "bin").lower()
+    if ext not in MIME_BY_EXT:
+        raise HTTPException(400, "Unsupported file type")
+    content_type = MIME_BY_EXT[ext]
+    file_id = str(uuid.uuid4())
+    path = f"{APP_NAME}/uploads/{str(user['_id'])}/{file_id}.{ext}"
+    data = await file.read()
+    if len(data) > 10 * 1024 * 1024:
+        raise HTTPException(400, "File too large (10MB max)")
+    result = put_object(path, data, content_type)
+    record = {
+        "file_id": file_id,
+        "storage_path": result["path"],
+        "original_filename": name,
+        "content_type": content_type,
+        "size": result.get("size", len(data)),
+        "user_id": str(user["_id"]),
+        "is_deleted": False,
+        "created_at": iso(now_utc()),
+    }
+    await db.files.insert_one(record)
+    # Build the public-style URL pointing at our own /api/files endpoint
+    return {"id": file_id, "url": f"/api/files/{file_id}.{ext}", "size": record["size"]}
+
+
+@api.get("/files/{file_ref}")
+async def serve_file(file_ref: str):
+    """Public file streaming endpoint. file_ref = '{file_id}.{ext}'."""
+    file_id = file_ref.split(".", 1)[0]
+    record = await db.files.find_one({"file_id": file_id, "is_deleted": False})
+    if not record:
+        raise HTTPException(404, "File not found")
+    data, content_type = get_object(record["storage_path"])
+    return Response(
+        content=data,
+        media_type=record.get("content_type", content_type),
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
+# ---------- Blog ----------
+def _slugify(text: str) -> str:
+    s = "".join(c if c.isalnum() or c == "-" else "-" for c in text.lower().strip())
+    while "--" in s:
+        s = s.replace("--", "-")
+    return s.strip("-")[:80] or secrets.token_hex(4)
+
+
+@api.get("/blog")
+async def list_blog_posts(limit: int = Query(50, ge=1, le=100)):
+    docs = await db.blog_posts.find({"published": True}).sort([("_id", -1)]).limit(limit).to_list(limit)
+    return [serialize_doc(d) for d in docs]
+
+
+@api.get("/blog/{slug}")
+async def get_blog_post(slug: str):
+    doc = await db.blog_posts.find_one({"slug": slug, "published": True})
+    if not doc:
+        raise HTTPException(404, "Post not found")
+    return serialize_doc(doc)
+
+
+@api.get("/admin/blog")
+async def admin_list_blog(_: dict = Depends(require_admin)):
+    docs = await db.blog_posts.find({}).sort([("_id", -1)]).to_list(200)
+    return [serialize_doc(d) for d in docs]
+
+
+@api.post("/admin/blog")
+async def admin_create_blog(payload: BlogPostIn, user: dict = Depends(require_admin)):
+    doc = payload.model_dump()
+    doc["slug"] = payload.slug or _slugify(payload.title)
+    # ensure slug unique
+    if await db.blog_posts.find_one({"slug": doc["slug"]}):
+        doc["slug"] = f"{doc['slug']}-{secrets.token_hex(3)}"
+    doc["author_name"] = user.get("name", "Admin")
+    doc["created_at"] = iso(now_utc())
+    doc["updated_at"] = doc["created_at"]
+    res = await db.blog_posts.insert_one(doc)
+    doc["_id"] = res.inserted_id
+    return serialize_doc(doc)
+
+
+@api.put("/admin/blog/{post_id}")
+async def admin_update_blog(post_id: str, payload: BlogPostIn, _: dict = Depends(require_admin)):
+    update = payload.model_dump()
+    update["slug"] = payload.slug or _slugify(payload.title)
+    update["updated_at"] = iso(now_utc())
+    await db.blog_posts.update_one({"_id": ObjectId(post_id)}, {"$set": update})
+    doc = await db.blog_posts.find_one({"_id": ObjectId(post_id)})
+    return serialize_doc(doc)
+
+
+@api.delete("/admin/blog/{post_id}")
+async def admin_delete_blog(post_id: str, _: dict = Depends(require_admin)):
+    await db.blog_posts.delete_one({"_id": ObjectId(post_id)})
+    return {"ok": True}
 
 
 # ---------- Seed ----------
@@ -847,6 +1294,49 @@ async def seed_admin_and_data():
         await db.products.insert_many([{**p, "created_at": iso(now_utc())} for p in SEED_PRODUCTS])
         logger.info("Seeded products")
 
+    # Blog posts
+    if await db.blog_posts.count_documents({}) == 0:
+        seed_posts = [
+            {
+                "title": "Why we believe in objects that last",
+                "slug": "objects-that-last",
+                "excerpt": "A short manifesto on quality, repairability, and the long arc of a well-made thing.",
+                "content": "Every object on Shopflow is chosen because it has the bones to outlast trends, ownership, and even the original buyer. We work with makers who repair, restore, and stand behind what they create. This is our small attempt at making consumption a little more deliberate.",
+                "cover_image": "https://images.pexels.com/photos/14973938/pexels-photo-14973938.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+                "tags": ["philosophy", "quality"],
+                "author_name": "Store Admin",
+                "published": True,
+                "created_at": iso(now_utc()),
+                "updated_at": iso(now_utc()),
+            },
+            {
+                "title": "A field guide to mechanical keyboards",
+                "slug": "field-guide-mechanical-keyboards",
+                "excerpt": "From switch feel to keycap profiles — the language of clack, decoded.",
+                "content": "Mechanical keyboards are a rabbit hole. Start with the switch: linear feels smooth, tactile gives feedback, clicky is auditory. Then comes the profile (cherry, OEM, SA), the keycap material (PBT lasts longer than ABS), and the chassis. Our 65% layout uses hot-swappable sockets so you can experiment without soldering.",
+                "cover_image": "https://images.unsplash.com/photo-1587829741301-dc798b83add3?auto=format&fit=crop&w=940&q=80",
+                "tags": ["tech", "guides"],
+                "author_name": "Store Admin",
+                "published": True,
+                "created_at": iso(now_utc()),
+                "updated_at": iso(now_utc()),
+            },
+            {
+                "title": "Care guide: linen, every season",
+                "slug": "care-guide-linen",
+                "excerpt": "Wash cold, dry flat, embrace the wrinkles. A short ritual for long-lived linen.",
+                "content": "Linen rewards care. Wash cold on a gentle cycle, lay flat to dry, and skip the iron — wrinkles are part of the appeal. With every wash, the fibres soften, and the garment becomes more uniquely yours.",
+                "cover_image": "https://images.unsplash.com/photo-1591047139829-d91aecb6caea?auto=format&fit=crop&w=940&q=80",
+                "tags": ["apparel", "care"],
+                "author_name": "Store Admin",
+                "published": True,
+                "created_at": iso(now_utc()),
+                "updated_at": iso(now_utc()),
+            },
+        ]
+        await db.blog_posts.insert_many(seed_posts)
+        logger.info("Seeded blog posts")
+
 
 # ---------- App wiring ----------
 app.include_router(api)
@@ -871,6 +1361,7 @@ app.add_middleware(
 @app.on_event("startup")
 async def on_startup():
     await seed_admin_and_data()
+    init_storage()
 
 
 @app.on_event("shutdown")
