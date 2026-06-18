@@ -5,7 +5,7 @@ import { useAuth } from "@/context/AuthContext";
 const CartContext = createContext(null);
 
 export function CartProvider({ children }) {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
   const [cart, setCart] = useState({ items: [], subtotal: 0, tax: 0, shipping: 0, total: 0 });
   const [wishlist, setWishlist] = useState({ items: [] });
 
@@ -25,7 +25,11 @@ export function CartProvider({ children }) {
     } catch {}
   }, [user]);
 
-  useEffect(() => { refreshCart(); refreshWishlist(); }, [refreshCart, refreshWishlist]);
+  useEffect(() => {
+    if (loading) return;
+    refreshCart();
+    refreshWishlist();
+  }, [loading, refreshCart, refreshWishlist]);
 
   const addToCart = async (product_id, quantity = 1) => {
     const { data } = await api.post("/cart/items", { product_id, quantity });
