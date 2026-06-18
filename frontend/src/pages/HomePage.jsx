@@ -94,8 +94,8 @@ export default function HomePage() {
               <div className="bg-zinc-900 text-white rounded-md p-5 flex flex-col justify-between relative overflow-hidden">
                 <div className="overline text-zinc-400">Free shipping</div>
                 <div>
-                  <div className="text-2xl font-display font-bold font-mono-tab">$75+</div>
-                  <div className="text-xs text-zinc-400 mt-1">Orders over seventy-five</div>
+                  <div className="text-2xl font-display font-bold font-mono-tab">₹999+</div>
+                  <div className="text-xs text-zinc-400 mt-1">Orders over nine ninety-nine</div>
                 </div>
               </div>
             </motion.div>
@@ -107,7 +107,7 @@ export default function HomePage() {
       <section className="border-y border-zinc-200 bg-white">
         <div className="max-w-[1400px] mx-auto px-6 lg:px-10 grid grid-cols-2 md:grid-cols-4 divide-x divide-zinc-200">
           {[
-            { icon: Truck, label: "Free shipping over $75", sub: "Carbon-neutral courier" },
+            { icon: Truck, label: "Free shipping over ₹999", sub: "Carbon-neutral courier" },
             { icon: ShieldCheck, label: "Authentic & verified", sub: "From the source, always" },
             { icon: RotateCcw, label: "30-day returns", sub: "No questions asked" },
             { icon: Sparkles, label: "Curated, not crammed", sub: "Quality over quantity" },

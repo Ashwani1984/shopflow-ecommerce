@@ -78,7 +78,7 @@ export default function CartPage() {
             <Button onClick={() => navigate("/checkout")} className="w-full mt-6 h-11 bg-zinc-900 hover:bg-zinc-800 rounded-md" data-testid="checkout-btn">
               Continue to checkout
             </Button>
-            <p className="text-xs text-zinc-500 mt-3 text-center">Free shipping on orders over $75.</p>
+            <p className="text-xs text-zinc-500 mt-3 text-center">Free shipping on orders over ₹999.</p>
           </div>
         </aside>
       </div>

@@ -120,7 +120,7 @@ export default function ProductDetailsPage() {
 
             <div className="mt-8 border-t border-zinc-200 pt-6 grid grid-cols-3 gap-4">
               {[
-                { icon: Truck, label: "Free over $75" },
+                { icon: Truck, label: "Free over ₹999" },
                 { icon: ShieldCheck, label: "Authentic" },
                 { icon: RotateCcw, label: "30-day returns" },
               ].map((b, i) => (

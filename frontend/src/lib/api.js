@@ -22,5 +22,5 @@ export function formatApiErrorDetail(detail) {
 
 export function money(n) {
   const v = Number(n || 0);
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(v);
+  return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(v);
 }

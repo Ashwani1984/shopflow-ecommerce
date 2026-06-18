@@ -473,7 +473,7 @@ async def _hydrate_cart(user_id: str):
             "line_total": line,
         })
     tax = round(subtotal * 0.08, 2)
-    shipping = 0.0 if subtotal == 0 or subtotal > 75 else 9.99
+    shipping = 0.0 if subtotal == 0 or subtotal > 999 else 99.0
     total = round(subtotal + tax + shipping, 2)
     return {"items": items_out, "subtotal": round(subtotal, 2), "tax": tax, "shipping": shipping, "total": total}
 
@@ -613,7 +613,7 @@ async def checkout(payload: CheckoutIntentIn, request: Request, user: dict = Dep
     stripe_checkout = _get_stripe_checkout(request)
     session_req = CheckoutSessionRequest(
         amount=float(cart["total"]),
-        currency="usd",
+        currency="inr",
         success_url=success_url,
         cancel_url=cancel_url,
         metadata={
@@ -631,7 +631,7 @@ async def checkout(payload: CheckoutIntentIn, request: Request, user: dict = Dep
         "user_id": user_id,
         "user_email": user["email"],
         "amount": float(cart["total"]),
-        "currency": "usd",
+        "currency": "inr",
         "payment_status": "initiated",
         "status": "open",
         "metadata": {"order_uid": order_id, "user_id": user_id},
@@ -1293,6 +1293,18 @@ async def seed_admin_and_data():
     if await db.products.count_documents({}) == 0:
         await db.products.insert_many([{**p, "created_at": iso(now_utc())} for p in SEED_PRODUCTS])
         logger.info("Seeded products")
+
+    # One-time price migration: USD-range seed values → INR (~×80, rounded to 99 endings)
+    if not await db.settings.find_one({"_id": "prices_inr_v1"}):
+        async for prod in db.products.find({"price": {"$lt": 1000}}):
+            new_price = round(float(prod["price"]) * 80 / 10) * 10 - 1  # ends in 9
+            new_cmp = prod.get("compare_at_price")
+            update = {"price": new_price}
+            if new_cmp and new_cmp < 1000:
+                update["compare_at_price"] = round(float(new_cmp) * 80 / 10) * 10 - 1
+            await db.products.update_one({"_id": prod["_id"]}, {"$set": update})
+        await db.settings.insert_one({"_id": "prices_inr_v1", "applied_at": iso(now_utc())})
+        logger.info("Migrated product prices to INR")
 
     # Blog posts
     if await db.blog_posts.count_documents({}) == 0:
