@@ -1,54 +1,78 @@
-import { useEffect } from "react";
 import "@/App.css";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
-import axios from "axios";
-import { HOME } from "@/constants/testIds";
+import { Toaster } from "@/components/ui/sonner";
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-const API = `${BACKEND_URL}/api`;
+import { AuthProvider } from "@/context/AuthContext";
+import { CartProvider } from "@/context/CartContext";
+import { ProtectedRoute } from "@/routes/ProtectedRoute";
 
-const Home = () => {
-  const helloWorldApi = async () => {
-    try {
-      const response = await axios.get(`${API}/`);
-      console.log(response.data.message);
-    } catch (e) {
-      console.error(e, `errored out requesting / api`);
-    }
-  };
+import PublicLayout from "@/components/layout/PublicLayout";
+import AdminLayout from "@/components/layout/AdminLayout";
 
-  useEffect(() => {
-    helloWorldApi();
-  }, []);
+import HomePage from "@/pages/HomePage";
+import ShopPage from "@/pages/ShopPage";
+import ProductDetailsPage from "@/pages/ProductDetailsPage";
+import LoginPage from "@/pages/LoginPage";
+import RegisterPage from "@/pages/RegisterPage";
+import CartPage from "@/pages/CartPage";
+import CheckoutPage from "@/pages/CheckoutPage";
+import WishlistPage from "@/pages/WishlistPage";
+import { OrdersPage, OrderDetailPage } from "@/pages/OrdersPage";
+import AccountPage from "@/pages/AccountPage";
 
-  return (
-    <div>
-      <header className="App-header">
-        <a
-          data-testid={HOME.emergentLink}
-          className="App-link"
-          href="https://emergent.sh"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <img src="https://avatars.githubusercontent.com/in/1201222?s=120&u=2686cf91179bbafbc7a71bfbc43004cf9ae1acea&v=4" />
-        </a>
-        <p className="mt-5">Building something incredible ~!</p>
-      </header>
-    </div>
-  );
-};
+import AdminDashboardPage from "@/pages/admin/AdminDashboardPage";
+import AdminProductsPage from "@/pages/admin/AdminProductsPage";
+import AdminOrdersPage from "@/pages/admin/AdminOrdersPage";
+import AdminCategoriesPage from "@/pages/admin/AdminCategoriesPage";
+import AdminUsersPage from "@/pages/admin/AdminUsersPage";
 
 function App() {
   return (
-    <div className="App">
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Home />}>
-            <Route index element={<Home />} />
-          </Route>
-        </Routes>
-      </BrowserRouter>
+    <BrowserRouter>
+      <AuthProvider>
+        <CartProvider>
+          <Routes>
+            <Route element={<PublicLayout />}>
+              <Route index element={<HomePage />} />
+              <Route path="shop" element={<ShopPage />} />
+              <Route path="product/:id" element={<ProductDetailsPage />} />
+              <Route path="cart" element={<CartPage />} />
+              <Route path="wishlist" element={<WishlistPage />} />
+              <Route path="checkout" element={<ProtectedRoute><CheckoutPage /></ProtectedRoute>} />
+              <Route path="orders" element={<ProtectedRoute><OrdersPage /></ProtectedRoute>} />
+              <Route path="orders/:id" element={<ProtectedRoute><OrderDetailPage /></ProtectedRoute>} />
+              <Route path="account" element={<ProtectedRoute><AccountPage /></ProtectedRoute>} />
+            </Route>
+
+            <Route path="login" element={<LoginPage />} />
+            <Route path="register" element={<RegisterPage />} />
+
+            <Route path="admin" element={<ProtectedRoute adminOnly><AdminLayout /></ProtectedRoute>}>
+              <Route index element={<AdminDashboardPage />} />
+              <Route path="products" element={<AdminProductsPage />} />
+              <Route path="orders" element={<AdminOrdersPage />} />
+              <Route path="categories" element={<AdminCategoriesPage />} />
+              <Route path="users" element={<AdminUsersPage />} />
+            </Route>
+
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+          <Toaster richColors position="top-right" />
+        </CartProvider>
+      </AuthProvider>
+    </BrowserRouter>
+  );
+}
+
+function NotFound() {
+  return (
+    <div className="min-h-screen grid place-items-center text-center px-6">
+      <div>
+        <div className="overline text-zinc-500 mb-3">404</div>
+        <h1 className="font-display text-5xl font-bold tracking-tight">Page not found</h1>
+        <p className="text-sm text-zinc-500 mt-3">We couldn't locate that page.</p>
+        <a href="/" className="inline-block mt-6 text-sm underline">Back home</a>
+      </div>
     </div>
   );
 }
