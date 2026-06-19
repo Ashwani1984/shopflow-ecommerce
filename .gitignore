@@ -61,3 +61,4 @@ Thumbs.db
 .tmp/
 *.bak
 frontend/node_modules/.cache/default-development/9.pack
+frontend/node_modules/.cache/default-development/3.pack

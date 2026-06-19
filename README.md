@@ -4,7 +4,6 @@
 >
 > **Stack:** FastAPI + React 19 + MongoDB · **Currency:** ₹ (INR) · **Auth:** JWT + role-based access · **Payments:** Stripe Checkout
 
-[![Built with Emergent](https://img.shields.io/badge/Built%20with-Emergent-002FA7?style=flat-square)](https://emergent.sh)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.110+-009688?style=flat-square&logo=fastapi)](https://fastapi.tiangolo.com)
 [![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react)](https://react.dev)
 [![MongoDB](https://img.shields.io/badge/MongoDB-7-47A248?style=flat-square&logo=mongodb)](https://mongodb.com)
@@ -225,5 +224,3 @@ Backend tests in `backend/tests/` cover auth, products, cart, wishlist, checkout
 ## 📄 License
 
 MIT © 2026 — Ashwani Kumar
-Built with ❤️ on [Emergent](https://emergent.sh)
->>>>>>> 8c76de6 (auto-commit for a39d5dd1-f83c-436e-85ab-d0822cb54c39)
